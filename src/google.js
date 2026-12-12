@@ -103,10 +103,18 @@ export class GoogleCalendar {
     return this.#api('GET', `/calendars/${encodeURIComponent(this.cfg.calendarId)}/events/${encodeURIComponent(eventId)}`);
   }
 
+  async insertEvent(body) {
+    return this.#api('POST', `/calendars/${encodeURIComponent(this.cfg.calendarId)}/events`, { body });
+  }
+
   async patchEvent(eventId, patch) {
     return this.#api('PATCH', `/calendars/${encodeURIComponent(this.cfg.calendarId)}/events/${encodeURIComponent(eventId)}`, { body: patch });
   }
 }
+
+// Los avisos que crea la app llevan esta marca para no tratarlos como citas.
+export const ALERT_PROP = 'citasAlert';
+export const isAlertEvent = (ev) => ev?.extendedProperties?.private?.[ALERT_PROP] === '1';
 
 // Marca visual en el calendario de la terapeuta.
 // colorId de Google: 10 = verde (Albahaca), 11 = rojo (Tomate), 5 = amarillo (Plátano).

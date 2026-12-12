@@ -9,6 +9,7 @@ export class FakeCalendar {
     });
   }
   async getEvent(id) { return structuredClone(this.events.get(id)); }
+  async insertEvent(body) { const id = `alert${this.events.size + 1}`; this.events.set(id, { id, ...structuredClone(body) }); (this.inserted ||= []).push(body); return { id }; }
   async patchEvent(id, patch) { Object.assign(this.events.get(id), patch); return this.events.get(id); }
 }
 

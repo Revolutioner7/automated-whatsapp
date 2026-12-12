@@ -10,7 +10,8 @@ Recordatorios automáticos de citas por WhatsApp con botones **Confirmo / Cancel
 4. Cuando el paciente pulsa un botón:
    - la cita cambia de estado en el panel,
    - el evento del calendario se marca con ✅ (verde) o ❌ (rojo), y con ⏳ (amarillo) mientras espera respuesta,
-   - el paciente recibe un mensaje de agradecimiento (gratis, dentro de la ventana de 24 h).
+   - el paciente recibe un mensaje de agradecimiento con el nombre de la consulta (gratis, dentro de la ventana de 24 h),
+   - si cancela, o escribe algo que la app no entiende, la terapeuta recibe un aviso en su Google Calendar (un evento corto con notificación al móvil, que no ocupa hueco).
 5. Si la terapeuta mueve la cita, se vuelve a pedir confirmación. Si la borra, desaparece del panel.
 6. El panel (`/`) muestra las citas por día, permite reenviar, y marcar a mano confirmada o cancelada (por si el paciente llama).
 
@@ -35,6 +36,7 @@ npm test            # 12 pruebas del flujo completo
    - Nombre: `recordatorio_cita` · Categoría: **Utilidad** · Idioma: Español (`es`)
    - Cuerpo: `Hola {{1}}, te recordamos tu cita del {{2}} a las {{3}}. ¿Nos confirmas si vienes?`
    - Botones de respuesta rápida: `Confirmo` y `Cancelo` (en ese orden)
+   - Versión 2 (recomendada), `recordatorio_cita_v2`: `Hola {{1}}, te recordamos tu cita con {{2}} el {{3}} a las {{4}}. ¿Nos confirmas si vienes?` y `WHATSAPP_TEMPLATE_BUSINESS=true`, `BUSINESS_NAME=...`.
    - Evita palabras como "terapia" o "consulta psicológica": así el mensaje no revela datos de salud.
 7. Webhook: URL `https://TU-DOMINIO/webhooks/whatsapp`, token de verificación = `WHATSAPP_VERIFY_TOKEN`, suscríbete al campo **messages**.
 

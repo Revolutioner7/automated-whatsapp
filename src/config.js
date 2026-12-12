@@ -33,8 +33,11 @@ export function loadConfig(overrides = {}) {
       verifyToken: e.WHATSAPP_VERIFY_TOKEN || '',
       templateName: e.WHATSAPP_TEMPLATE_NAME || 'recordatorio_cita',
       templateLang: e.WHATSAPP_TEMPLATE_LANG || 'es',
+      templateBusiness: String(e.WHATSAPP_TEMPLATE_BUSINESS ?? 'false') === 'true',
       graphVersion: e.GRAPH_API_VERSION || 'v23.0',
     },
+    business: { name: e.BUSINESS_NAME || '', phone: e.BUSINESS_PHONE || '' },
+    therapistAlerts: String(e.THERAPIST_ALERTS ?? 'true') !== 'false',
     privacy: { owner: e.PRIVACY_OWNER || '', email: e.PRIVACY_EMAIL || '' },
     google: {
       clientId: e.GOOGLE_CLIENT_ID || '',
