@@ -1,0 +1,9 @@
+# Despliegue en Railway: usa el Dockerfile y comprueba /healthz antes de dar el despliegue por bueno.
+# El volumen persistente se crea en el panel de Railway y se monta en /data (ahí vive la base SQLite).
+[build]
+builder = "DOCKERFILE"
+
+[deploy]
+healthcheckPath = "/healthz"
+healthcheckTimeout = 60
+restartPolicyType = "ON_FAILURE"

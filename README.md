@@ -45,7 +45,17 @@ npm test            # 12 pruebas del flujo completo
 4. En el panel, pulsa **Conectar Google Calendar** con la cuenta de la terapeuta.
 
 ### 3. Despliegue en la UE
-Cualquier servidor con Node 22 o Docker y un disco persistente en una región de la UE (p. ej. Fráncfort, Ámsterdam o Madrid). Con Docker:
+**Recomendado: Railway** (región EU West, Ámsterdam; plan Hobby ~5 $/mes con 5 GB de volumen incluidos). El repo ya trae `railway.toml`.
+
+1. En [railway.com](https://railway.com) entra con GitHub y pasa al plan Hobby.
+2. *New Project → Deploy from GitHub repo* → elige este repositorio (da acceso solo a este repo).
+3. En el servicio: *Settings → Region* = **EU West (Amsterdam)**. *Settings → Networking → Generate Domain* (te da `https://algo.up.railway.app`).
+4. Clic derecho en el servicio → *Attach volume* → ruta de montaje **`/data`**.
+5. *Variables*: pega el contenido de tu `.env` con el *Raw Editor*, cambiando `BASE_URL` por el dominio del paso 3 y **quitando** `PORT` y `DB_PATH` (Railway pone el puerto y el Dockerfile ya apunta a `/data`).
+6. Despliega y abre `https://TU-DOMINIO/healthz`: debe decir `ok`.
+7. En *Usage* pon un límite de gasto (p. ej. 10 $) para no llevarte sorpresas.
+
+Alternativa con Docker en cualquier servidor de la UE con disco persistente:
 
 ```bash
 docker build -t citas-whatsapp .
