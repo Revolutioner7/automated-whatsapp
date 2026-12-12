@@ -8,8 +8,8 @@ import { ReminderService } from '../src/service.js';
 import { createApp } from '../src/app.js';
 import { FakeCalendar, FakeWhatsApp, event, buttonWebhook } from './fakes.js';
 
-async function boot() {
-  const config = loadConfig({ skipDotEnv: true, DASHBOARD_PASSWORD: 'secreto', WHATSAPP_APP_SECRET: 'appsecret', WHATSAPP_VERIFY_TOKEN: 'verifica', DRY_RUN: 'false' });
+async function boot(env = {}) {
+  const config = loadConfig({ skipDotEnv: true, DASHBOARD_PASSWORD: 'secreto', WHATSAPP_APP_SECRET: 'appsecret', WHATSAPP_VERIFY_TOKEN: 'verifica', DRY_RUN: 'false', ...env });
   const store = openDb(':memory:');
   const start = new Date(Date.now() + 5 * 3600_000).toISOString();
   const calendar = new FakeCalendar([event('e1', 'Ana García 612345678', start)]);
@@ -83,4 +83,56 @@ test('registro del número cuando Meta da 133010', async (t) => {
   const ok = await fetch(`${app.base}/whatsapp/register`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `csrf=${csrf}&pin=123456`, redirect: 'manual' });
   assert.match(ok.headers.get('location'), /registered/);
   assert.equal(app.whatsapp.registeredPin, '123456');
+});
+
+test('app instalable: manifest, service worker, iconos y enlace con Android', async (t) => {
+  const app = await boot({ ANDROID_PACKAGE: 'com.recuerdiko.app', ANDROID_CERT_SHA256: 'aa:bb:cc' });
+  t.after(() => app.server.close());
+  const m = await (await fetch(`${app.base}/manifest.webmanifest`)).json();
+  assert.equal(m.name, 'Recuerdiko');
+  assert.equal(m.display, 'standalone');
+  for (const i of m.icons) {
+    const r = await fetch(`${app.base}${i.src}`);
+    assert.equal(r.status, 200, i.src);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+  }
+  assert.match(await (await fetch(`${app.base}/sw.js`)).text(), /addEventListener\('fetch'/);
+  assert.equal((await fetch(`${app.base}/offline`)).status, 200);
+  assert.equal((await fetch(`${app.base}/icons/nada.png`)).status, 404);
+  const links = await (await fetch(`${app.base}/.well-known/assetlinks.json`)).json();
+  assert.equal(links[0].target.package_name, 'com.recuerdiko.app');
+  assert.deepEqual(links[0].target.sha256_cert_fingerprints, ['AA:BB:CC']);
+  const page = await (await fetch(`${app.base}/`, { headers: auth })).text();
+  assert.match(page, /rel="manifest"/);
+});
+
+test('entrar con contraseña deja una sesión guardada', async (t) => {
+  const app = await boot();
+  t.after(() => app.server.close());
+  const html = { Accept: 'text/html' };
+  const anon = await fetch(`${app.base}/`, { headers: html, redirect: 'manual' });
+  assert.equal(anon.status, 303);
+  assert.equal(anon.headers.get('location'), '/entrar');
+  assert.match(await (await fetch(`${app.base}/entrar`)).text(), /Contraseña del panel/);
+
+  const login = (password) => fetch(`${app.base}/entrar`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `password=${password}` });
+  const bad = await login('mala');
+  assert.equal(bad.status, 401);
+  assert.match(await bad.text(), /no es la del panel/);
+
+  const ok = await login('secreto');
+  assert.equal(ok.status, 303);
+  const cookie = ok.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Max-Age=15552000/);
+  const session = { Cookie: cookie.split(';')[0], ...html };
+  const page = await fetch(`${app.base}/`, { headers: session });
+  assert.equal(page.status, 200);
+  const csrf = (await page.text()).match(/name="csrf" value="([^"]+)"/)[1];
+
+  const out = await fetch(`${app.base}/salir`, { method: 'POST', redirect: 'manual', headers: { ...session, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `csrf=${csrf}` });
+  assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+
+  for (let i = 0; i < 10; i++) await login('mala');
+  assert.equal((await login('secreto')).status, 429);
 });

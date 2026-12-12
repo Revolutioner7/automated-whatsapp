@@ -1,3 +1,4 @@
+import { HEAD_TAGS, REGISTER_SW } from './pwa.js';
 import { formatDateParts, relativeWhen, sqliteUtc } from './parse.js';
 
 const STATUS = {
@@ -83,6 +84,7 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recuerdiko · Confirmaciones de citas</title>
+${HEAD_TAGS}
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ICON)}">
 <style>${CSS}</style>
 </head><body>
@@ -119,7 +121,9 @@ ${!whatsappRegistered && appointments.some((a) => a.status === 'failed' && /1330
   <ul>${log.map((l) => `<li><time>${esc(when(l.at, tz))}</time> ${esc(LOG[l.kind] || l.kind)}${names.get(l.appointment_id) ? ` · ${esc(names.get(l.appointment_id))}` : ''}${l.detail && /fail/.test(l.kind) ? ` · <span class="err">${esc(l.detail)}</span>` : ''}</li>`).join('') || '<li>Sin actividad todavía.</li>'}</ul>
 </details>
 <p class="help">Para que una cita reciba recordatorio, pon el móvil del paciente en el título o en la descripción del evento (por ejemplo "Ana García 612 345 678").</p>
+${config.dashboardPassword ? `<form method="post" action="/salir" class="logout"><input type="hidden" name="csrf" value="${csrf}"><button class="btn small">Cerrar sesión en este dispositivo</button></form>` : ''}
 <script>${LIVE}</script>
+${REGISTER_SW}
 </body></html>`;
 }
 
@@ -278,6 +282,7 @@ input:focus{outline:2px solid var(--brand);outline-offset:1px}
 input:user-invalid{border-color:var(--bad);animation:shake .38s var(--ease)}
 .live .row{animation:none}.live .row.pulse{animation:glow .9s var(--ease)}
 .help{color:var(--ink-2);font-size:14px;margin-top:24px}
+.logout{display:block;margin-top:16px}
 @media (max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:52px 1fr}.badge{grid-column:2;justify-self:start}}
 @keyframes popin{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

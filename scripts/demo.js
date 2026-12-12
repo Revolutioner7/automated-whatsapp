@@ -6,7 +6,7 @@ import { ReminderService } from '../src/service.js';
 import { startServer } from '../src/app.js';
 import { FakeCalendar, FakeWhatsApp, event, buttonWebhook } from '../test/fakes.js';
 
-const config = loadConfig({ skipDotEnv: true, DASHBOARD_PASSWORD: '', PORT: process.env.PORT || '3000', REMINDER_HOURS_BEFORE: '24' });
+const config = loadConfig({ skipDotEnv: true, DASHBOARD_PASSWORD: process.env.DASHBOARD_PASSWORD || '', PORT: process.env.PORT || '3000', REMINDER_HOURS_BEFORE: '24' });
 const store = openDb(':memory:');
 // Horas relativas a ahora, redondeadas a la media hora.
 const at = (hours) => {
