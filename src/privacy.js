@@ -7,7 +7,16 @@ export function renderPrivacy(config) {
   const email = config.privacy.email ? `<a href="mailto:${esc(config.privacy.email)}">${esc(config.privacy.email)}</a>` : 'el correo de contacto del titular';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Política de privacidad · Recuerdiko</title>
-<style>body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#1f2328}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}</style></head><body>
+<style>
+:root{--bg:#f6f7fb;--ink:#1c2233;--ink-2:#5b6478;--brand:#1f8a5b;--brand-ink:#0e4f33}
+@media (prefers-color-scheme:dark){:root{--bg:#12151d;--ink:#e7eaf2;--ink-2:#9aa3b8;--brand:#4fb386;--brand-ink:#bfe8d3}}
+body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px 64px;background:var(--bg);color:var(--ink)}
+.brand{margin:0 0 24px;font-size:14px;font-weight:600;color:var(--brand-ink);display:flex;align-items:center;gap:8px}
+.brand svg{width:22px;height:22px}
+h1{font-size:28px;line-height:1.1;margin:0 0 16px}h2{font-size:18px;line-height:1.15;margin:36px 0 8px}
+p,li{color:var(--ink)}a{color:var(--brand)}
+</style></head><body>
+<p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1f8a5b"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Recuerdiko</p>
 <h1>Política de privacidad</h1>
 <p>Recuerdiko envía recordatorios de citas por WhatsApp y recoge si el paciente confirma o cancela. Esta política explica qué datos se tratan y cómo.</p>
 <h2>Responsable y encargado</h2>
