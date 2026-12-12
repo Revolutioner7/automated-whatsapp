@@ -67,6 +67,14 @@ ${flash ? `<div class="flash ${flash.type}" role="status">${esc(flash.text)}</di
   ${stat('Canceladas', counts.cancelled, 'bad')}
   ${stat('Sin teléfono', counts.no_phone, 'muted')}
 </div>
+${appointments.some((a) => a.status === 'failed' && /133010/.test(a.last_error || '')) ? `
+<div class="flash error" role="alert">Meta dice que el número de WhatsApp no está registrado.
+  <form method="post" action="/whatsapp/register" class="register">
+    <input type="hidden" name="csrf" value="${csrf}">
+    <label>Elige un PIN de 6 cifras y guárdalo <input name="pin" inputmode="numeric" pattern="\\d{6}" maxlength="6" required></label>
+    <button class="btn small">Registrar número</button>
+  </form>
+</div>` : ''}
 <main>${appointments.length ? days : empty}</main>
 <details class="log">
   <summary>Actividad reciente${lastTick ? ` · última revisión ${esc(new Date(lastTick.at).toLocaleString('es-ES', { timeZone: tz }))}` : ''}</summary>
