@@ -34,6 +34,7 @@ export function loadConfig(overrides = {}) {
       templateLang: e.WHATSAPP_TEMPLATE_LANG || 'es',
       graphVersion: e.GRAPH_API_VERSION || 'v23.0',
     },
+    privacy: { owner: e.PRIVACY_OWNER || '', email: e.PRIVACY_EMAIL || '' },
     google: {
       clientId: e.GOOGLE_CLIENT_ID || '',
       clientSecret: e.GOOGLE_CLIENT_SECRET || '',

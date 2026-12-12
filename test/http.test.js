@@ -61,3 +61,11 @@ test('acciones del panel exigen token CSRF', async (t) => {
   assert.equal(app.store.getById(1).status, 'cancelled');
   assert.equal(app.calendar.events.get('e1').summary, '❌ Ana García 612345678');
 });
+
+test('política de privacidad pública', async (t) => {
+  const app = await boot();
+  t.after(() => app.server.close());
+  const res = await fetch(`${app.base}/privacidad`);
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /Política de privacidad/);
+});
