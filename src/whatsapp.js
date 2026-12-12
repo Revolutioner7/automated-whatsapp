@@ -12,7 +12,10 @@ export class WhatsApp {
   //   Cuerpo: "Hola {{1}}, te recordamos tu cita del {{2}} a las {{3}}. ¿Nos confirmas si vienes?"
   //   Botones de respuesta rápida: [0] "Confirmo"  [1] "Cancelo"
   // Las cargas (payload) llevan el id interno para saber a qué cita responde.
-  async sendReminder({ to, name, date, time, appointmentId }) {
+  // Con WHATSAPP_TEMPLATE_BUSINESS=true se usa la plantilla v2:
+  //   "Hola {{1}}, te recordamos tu cita con {{2}} el {{3}} a las {{4}}. ¿Nos confirmas si vienes?"
+  async sendReminder({ to, name, business, date, time, appointmentId }) {
+    const params = this.cfg.templateBusiness ? [name, business, date, time] : [name, date, time];
     const body = {
       messaging_product: 'whatsapp',
       to,
@@ -21,7 +24,7 @@ export class WhatsApp {
         name: this.cfg.templateName,
         language: { code: this.cfg.templateLang },
         components: [
-          { type: 'body', parameters: [name, date, time].map((text) => ({ type: 'text', text: text || '-' })) },
+          { type: 'body', parameters: params.map((text) => ({ type: 'text', text: text || '-' })) },
           { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `CONFIRM:${appointmentId}` }] },
           { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: `CANCEL:${appointmentId}` }] },
         ],

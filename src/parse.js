@@ -64,6 +64,24 @@ export function firstName(name) {
   return name.trim().split(/\s+/)[0];
 }
 
+// "hoy a las 17:21", "mañana a las 11:00", "el lunes 14 a las 11:00" (para el panel).
+export function relativeWhen(iso, timezone = 'Europe/Madrid', now = new Date()) {
+  const d = new Date(iso);
+  const day = (x) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(x);
+  const time = new Intl.DateTimeFormat('es-ES', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+  const diff = Math.round((Date.parse(day(d)) - Date.parse(day(now))) / 86_400_000);
+  if (diff === 0) return `hoy a las ${time}`;
+  if (diff === 1) return `mañana a las ${time}`;
+  if (diff === -1) return `ayer a las ${time}`;
+  const wd = new Intl.DateTimeFormat('es-ES', { timeZone: timezone, weekday: 'long', day: 'numeric' }).format(d);
+  return `el ${wd} a las ${time}`;
+}
+
+// SQLite guarda datetime('now') en UTC sin zona: "2026-12-12 16:22:35".
+export function sqliteUtc(s) {
+  return s ? `${String(s).replace(' ', 'T')}${/Z|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z'}` : null;
+}
+
 export function formatDateParts(iso, timezone = 'Europe/Madrid') {
   const d = new Date(iso);
   const date = new Intl.DateTimeFormat('es-ES', { timeZone: timezone, weekday: 'long', day: 'numeric', month: 'long' }).format(d);

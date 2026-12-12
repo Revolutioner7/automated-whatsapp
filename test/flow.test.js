@@ -43,7 +43,7 @@ test('flujo completo: sincroniza, envía y el paciente confirma', async () => {
   assert.equal(t.store.getByEventId('e1').status, 'confirmed');
   assert.equal(t.calendar.events.get('e1').summary, '✅ Ana García 612345678');
   assert.equal(t.calendar.events.get('e1').colorId, '10');
-  assert.match(t.whatsapp.sent.at(-1).text, /queda confirmada/);
+  assert.match(t.whatsapp.sent.at(-1).text, /Te esperamos/);
 
   // Al resincronizar, la marca ✅ no cambia el nombre ni el estado.
   await t.service.tick();
@@ -103,4 +103,40 @@ test('RGPD: borra las citas pasadas tras el periodo de retención', async () => 
   const r = await t.service.tick();
   assert.equal(r.purged, 1);
   assert.equal(t.store.getByEventId('e1'), undefined);
+});
+
+test('al cancelar se avisa a la terapeuta en su calendario y el aviso no se cuenta como cita', async () => {
+  const t = setup([event('e1', 'Ana 612345678', inHours(10))]);
+  t.config.business = { name: 'Consulta Marta', phone: '600 111 222' };
+  await t.service.tick();
+  const msg = t.whatsapp.sent[0];
+  await t.service.handleWebhook(buttonWebhook({ from: '34612345678', contextId: msg.id, payload: `CANCEL:${msg.appointmentId}`, text: 'Cancelo' }));
+  assert.equal(t.calendar.inserted.length, 1);
+  assert.match(t.calendar.inserted[0].summary, /Ana ha cancelado/);
+  assert.equal(t.calendar.inserted[0].reminders.overrides[0].minutes, 0);
+  const ack = t.whatsapp.sent.find((m) => m.kind === 'text');
+  assert.match(ack.text, /Gracias por avisar, Ana/);
+  assert.match(ack.text, /600 111 222/);
+  // La siguiente sincronización ignora el aviso aunque caiga dentro del rango.
+  const r = await t.service.syncCalendar();
+  assert.equal(r.events, 1);
+});
+
+test('un mensaje que no se entiende también avisa a la terapeuta', async () => {
+  const t = setup([event('e1', 'Ana 612345678', inHours(10))]);
+  await t.service.tick();
+  const msg = t.whatsapp.sent[0];
+  await t.service.handleWebhook(buttonWebhook({ from: '34612345678', contextId: msg.id, payload: null, text: '¿Puedo llevar a mi hija?' }));
+  assert.equal(t.store.getByEventId('e1').status, 'sent');
+  assert.match(t.calendar.inserted[0].summary, /Ana te ha escrito/);
+  assert.match(t.calendar.inserted[0].description, /llevar a mi hija/);
+});
+
+test('plantilla v2 manda el nombre de la consulta como segundo parámetro', async () => {
+  const { WhatsApp } = await import('../src/whatsapp.js');
+  let body;
+  const wa = new WhatsApp(loadConfig({ skipDotEnv: true, DRY_RUN: 'false', WHATSAPP_TEMPLATE_BUSINESS: 'true' }),
+    async (_u, o) => { body = JSON.parse(o.body); return { ok: true, json: async () => ({ messages: [{ id: 'x' }] }) }; });
+  await wa.sendReminder({ to: '34', name: 'Ana', business: 'Consulta Marta', date: 'lunes', time: '11:00', appointmentId: 1 });
+  assert.deepEqual(body.template.components[0].parameters.map((p) => p.text), ['Ana', 'Consulta Marta', 'lunes', '11:00']);
 });

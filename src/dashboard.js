@@ -1,4 +1,4 @@
-import { formatDateParts } from './parse.js';
+import { formatDateParts, relativeWhen, sqliteUtc } from './parse.js';
 
 const STATUS = {
   pending: { label: 'Pendiente de enviar', tone: 'neutral' },
@@ -31,7 +31,7 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
     <section class="day">
       <h2>${esc(day)}</h2>
       <ul class="list">
-        ${items.map((a) => row(a, tz, csrf, rowIndex++, a.id === highlightId)).join('')}
+        ${items.map((a) => row(a, tz, csrf, rowIndex++, a.id === highlightId, config)).join('')}
       </ul>
     </section>`).join('');
 
@@ -88,16 +88,29 @@ function stat(label, n, tone) {
   return `<div class="stat ${tone}"><span class="n">${n || 0}</span><span>${label}</span></div>`;
 }
 
-function row(a, tz, csrf, i, highlight) {
+// Una línea que dice qué ha pasado o qué va a pasar con la cita.
+function nextStep(a, tz, config, now) {
+  if (a.status === 'pending') {
+    const at = new Date(Date.parse(a.start_at) - config.reminderHoursBefore * 3600_000);
+    return at <= now ? 'El recordatorio sale en la próxima revisión' : `El recordatorio sale ${relativeWhen(at.toISOString(), tz, now)}`;
+  }
+  if (a.status === 'sent' && a.reminder_sent_at) return `Recordatorio enviado ${relativeWhen(sqliteUtc(a.reminder_sent_at), tz, now)}`;
+  if ((a.status === 'confirmed' || a.status === 'cancelled') && a.responded_at) return `Respondió ${relativeWhen(sqliteUtc(a.responded_at), tz, now)}`;
+  return '';
+}
+
+function row(a, tz, csrf, i, highlight, config, now = new Date()) {
   const { time } = formatDateParts(a.start_at, tz);
+  const past = Date.parse(a.start_at) < now.getTime();
+  const step = nextStep(a, tz, config, now);
   const s = STATUS[a.status] || { label: a.status, tone: 'neutral' };
   const canSend = a.phone && ['pending', 'failed', 'sent'].includes(a.status);
   const sendLabel = a.status === 'pending' ? 'Enviar recordatorio ya' : 'Reenviar recordatorio';
   const form = (action, label, cls = '') => `<form method="post" action="/appointments/${a.id}/${action}">
       <input type="hidden" name="csrf" value="${csrf}"><button class="btn small ${cls}">${label}</button></form>`;
-  return `<li class="row${highlight ? ' pulse' : ''}" style="--i:${Math.min(i, 8)}" id="a${a.id}">
+  return `<li class="row${highlight ? ' pulse' : ''}${past ? ' past' : ''}" style="--i:${Math.min(i, 8)}" id="a${a.id}">
     <span class="time">${esc(time)}</span>
-    <span class="who"><strong>${esc(a.patient_name || 'Sin nombre')}</strong><small>${esc(maskPhone(a.phone))}</small>
+    <span class="who"><strong>${esc(a.patient_name || 'Sin nombre')}</strong><small>${esc(maskPhone(a.phone))}${step ? ` · ${esc(step)}` : ''}</small>
       ${a.last_error && a.status === 'failed' ? `<small class="err">${esc(a.last_error)}</small>` : ''}</span>
     <span class="badge ${s.tone}">${s.label}</span>
     <span class="row-actions">
@@ -155,6 +168,8 @@ form{display:inline;margin:0}
 .row-actions{grid-column:2 / -1;display:flex;gap:8px;flex-wrap:wrap}
 .row-actions form:last-child{margin-left:auto}
 .row.pulse{animation:in .25s var(--ease) both,glow .9s var(--ease) .1s}
+.row.pulse .badge{animation:pop .32s var(--ease) .1s}
+.row.past{opacity:.6}
 .empty{background:var(--card);border-radius:14px;padding:32px;box-shadow:var(--shadow);margin-top:24px}
 .empty p{margin:0 0 16px;color:var(--ink-2)}
 .log{margin-top:32px;color:var(--ink-2);font-size:13px}.log summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
@@ -163,6 +178,7 @@ form{display:inline;margin:0}
 @media (max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:52px 1fr}.badge{grid-column:2;justify-self:start}}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+@keyframes pop{0%,100%{transform:none}50%{transform:scale(1.045)}}
 @keyframes glow{0%{background:var(--brand-bg)}100%{background:transparent}}
 @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
