@@ -3,13 +3,46 @@ import crypto from 'node:crypto';
 import { renderDashboard } from './dashboard.js';
 import { verifySignature } from './whatsapp.js';
 import { renderPrivacy } from './privacy.js';
+import { manifest, SERVICE_WORKER, icon, assetLinks, renderLogin, renderOffline } from './pwa.js';
+
+const SESSION_COOKIE = 'rk_session';
+const SESSION_DAYS = 180;
 
 // Servidor HTTP sin dependencias. createApp devuelve el handler para poder probarlo.
 export function createApp({ config, store, calendar, service, whatsapp = service.whatsapp }) {
   const csrfToken = crypto.createHmac('sha256', config.dashboardPassword || 'dev').update('csrf').digest('hex').slice(0, 32);
 
+  // Sesión sin estado: la cookie es un HMAC de la contraseña. Si se cambia
+  // DASHBOARD_PASSWORD en Railway, todas las sesiones abiertas caducan.
+  const sessionToken = crypto.createHmac('sha256', config.dashboardPassword || 'dev').update('session-v1').digest('hex');
+  const secureCookie = config.baseUrl.startsWith('https://') ? '; Secure' : '';
+  const sessionCookie = (value, maxAge) => `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookie}`;
+  const safeEqual = (x, y) => {
+    const a = Buffer.from(String(x));
+    const b = Buffer.from(String(y));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  const cookies = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((kv) => kv.length === 2));
+
+  // Freno a quien prueba contraseñas: 10 fallos seguidos bloquean esa IP 15 minutos.
+  const failures = new Map();
+  const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+  const blocked = (ip) => {
+    const f = failures.get(ip);
+    if (!f) return false;
+    if (f.until && f.until < Date.now()) { failures.delete(ip); return false; }
+    return !!f.until;
+  };
+  const fail = (ip) => {
+    const f = failures.get(ip) || { n: 0 };
+    f.n += 1;
+    if (f.n >= 10) f.until = Date.now() + 15 * 60_000;
+    failures.set(ip, f);
+  };
+
   function authorized(req) {
     if (!config.dashboardPassword) return true; // solo para desarrollo local
+    if (safeEqual(cookies(req)[SESSION_COOKIE] || '', sessionToken)) return true;
     const h = req.headers.authorization || '';
     if (!h.startsWith('Basic ')) return false;
     const [user, pass] = Buffer.from(h.slice(6), 'base64').toString().split(':');
@@ -42,6 +75,34 @@ export function createApp({ config, store, calendar, service, whatsapp = service
       if (p === '/healthz') return send(res, 200, 'ok');
       if (p === '/privacidad') return send(res, 200, renderPrivacy(config), { 'Content-Type': 'text/html; charset=utf-8' });
 
+      // --- App instalable (PWA / Google Play) ---
+      if (p === '/manifest.webmanifest') return send(res, 200, JSON.stringify(manifest()), { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=3600' });
+      if (p === '/sw.js') return send(res, 200, SERVICE_WORKER, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      if (p === '/offline') return send(res, 200, renderOffline(), { 'Content-Type': 'text/html; charset=utf-8' });
+      if (p.startsWith('/icons/')) {
+        const png = icon(p.slice('/icons/'.length));
+        return png ? send(res, 200, png, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' }) : send(res, 404, 'No encontrado');
+      }
+      if (p === '/.well-known/assetlinks.json') return send(res, 200, JSON.stringify(assetLinks(config.android)), { 'Content-Type': 'application/json' });
+
+      // --- Entrar y salir del panel ---
+      if (p === '/entrar' && req.method === 'GET') {
+        if (authorized(req)) return redirect(res, '/');
+        return send(res, 200, renderLogin(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
+      if (p === '/entrar' && req.method === 'POST') {
+        const ip = clientIp(req);
+        const html = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+        if (blocked(ip)) return send(res, 429, renderLogin({ error: 'Demasiados intentos. Espera 15 minutos y vuelve a probar.' }), html);
+        const form = new URLSearchParams((await readBody(req, 10_000)).toString());
+        if (!config.dashboardPassword || !safeEqual(form.get('password') || '', config.dashboardPassword)) {
+          fail(ip);
+          return send(res, 401, renderLogin({ error: 'Esa contraseña no es la del panel.' }), html);
+        }
+        failures.delete(ip);
+        return send(res, 303, '', { Location: '/', 'Set-Cookie': sessionCookie(sessionToken, SESSION_DAYS * 86400) });
+      }
+
       // --- Webhook de WhatsApp (Meta) ---
       if (p === '/webhooks/whatsapp' && req.method === 'GET') {
         const q = url.searchParams;
@@ -59,8 +120,11 @@ export function createApp({ config, store, calendar, service, whatsapp = service
         return;
       }
 
-      // --- Todo lo demás requiere contraseña ---
-      if (!authorized(req)) return send(res, 401, 'Acceso restringido', { 'WWW-Authenticate': 'Basic realm="Citas", charset="UTF-8"' });
+      // --- Todo lo demás requiere sesión (o usuario y contraseña por HTTP Basic) ---
+      if (!authorized(req)) {
+        if (req.method === 'GET' && (req.headers.accept || '').includes('text/html')) return redirect(res, '/entrar');
+        return send(res, 401, 'Acceso restringido', { 'WWW-Authenticate': 'Basic realm="Citas", charset="UTF-8"' });
+      }
 
       if (p === '/' && req.method === 'GET') {
         const now = new Date();
@@ -100,6 +164,7 @@ export function createApp({ config, store, calendar, service, whatsapp = service
         const form = new URLSearchParams((await readBody(req, 10_000)).toString());
         if (form.get('csrf') !== csrfToken) return send(res, 403, 'CSRF');
 
+        if (p === '/salir') return send(res, 303, '', { Location: '/entrar', 'Set-Cookie': sessionCookie('', 0) });
         if (p === '/whatsapp/register') {
           const pin = (form.get('pin') || '').trim();
           if (!/^\d{6}$/.test(pin)) return redirect(res, '/?error=bad_pin');

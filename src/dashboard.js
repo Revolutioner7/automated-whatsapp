@@ -1,3 +1,4 @@
+import { HEAD_TAGS, REGISTER_SW } from './pwa.js';
 import { formatDateParts, relativeWhen, sqliteUtc } from './parse.js';
 
 const STATUS = {
@@ -47,6 +48,7 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recuerdiko · Confirmaciones de citas</title>
+${HEAD_TAGS}
 <style>${CSS}</style>
 </head><body>
 <header class="top">
@@ -82,6 +84,8 @@ ${!whatsappRegistered && appointments.some((a) => a.status === 'failed' && /1330
   <ul>${log.map((l) => `<li><time>${esc(l.at)}</time> ${esc(l.kind)}${l.appointment_id ? ` #${l.appointment_id}` : ''}${l.detail ? ` · ${esc(l.detail)}` : ''}</li>`).join('') || '<li>Sin actividad todavía.</li>'}</ul>
 </details>
 <p class="help">Para que una cita reciba recordatorio, pon el móvil del paciente en el título o en la descripción del evento (por ejemplo "Ana García 612 345 678").</p>
+${config.dashboardPassword ? `<form method="post" action="/salir" class="logout"><input type="hidden" name="csrf" value="${csrf}"><button class="btn small">Cerrar sesión en este dispositivo</button></form>` : ''}
+${REGISTER_SW}
 </body></html>`;
 }
 
@@ -177,6 +181,7 @@ form{display:inline;margin:0}
 .log{margin-top:32px;color:var(--ink-2);font-size:13px}.log summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .log ul{padding-left:18px}.log time{font-variant-numeric:tabular-nums}
 .help{color:var(--ink-2);font-size:14px;margin-top:24px}
+.logout{display:block;margin-top:16px}
 @media (max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:52px 1fr}.badge{grid-column:2;justify-self:start}}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}

@@ -38,6 +38,11 @@ export function loadConfig(overrides = {}) {
     },
     business: { name: e.BUSINESS_NAME || '', phone: e.BUSINESS_PHONE || '' },
     therapistAlerts: String(e.THERAPIST_ALERTS ?? 'true') !== 'false',
+    android: {
+      packageName: e.ANDROID_PACKAGE || '',
+      // Huellas SHA-256 del certificado de firma (separadas por comas), tal como las da Google Play Console.
+      certFingerprints: (e.ANDROID_CERT_SHA256 || '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean),
+    },
     privacy: { owner: e.PRIVACY_OWNER || '', email: e.PRIVACY_EMAIL || '' },
     google: {
       clientId: e.GOOGLE_CLIENT_ID || '',

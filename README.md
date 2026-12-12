@@ -66,6 +66,15 @@ docker run -d -p 3000:3000 -v citas-data:/data --env-file .env recuerdiko
 
 Copia `.env.example` a `.env` y rellénalo. Deja `DRY_RUN=true` hasta comprobar que todo se ve bien, luego cámbialo a `false`.
 
+## Instalar en Android
+
+El panel es una app web instalable (PWA). En el móvil de la terapeuta:
+
+1. Abrir la dirección del panel en Chrome y entrar con la contraseña (la sesión dura 180 días en ese móvil).
+2. Menú ⋮ → **Instalar app** (o **Añadir a pantalla de inicio**). Aparece el icono de Recuerdiko y se abre a pantalla completa.
+
+Para publicarla en Google Play se empaqueta como TWA (Trusted Web Activity) con [PWABuilder](https://www.pwabuilder.com) o Bubblewrap, apuntando al dominio definitivo. Después se ponen en Railway `ANDROID_PACKAGE` y `ANDROID_CERT_SHA256` (la huella del certificado de firma de Play Console) para que `/.well-known/assetlinks.json` enlace la app con el dominio y se abra sin barra del navegador. Los iconos se regeneran con `python3 scripts/make-icons.py`.
+
 ## RGPD
 - Mensajes con el mínimo de datos: nombre de pila, fecha y hora. Nada sobre el motivo de la cita.
 - Solo se guarda nombre, teléfono y horario; las citas se borran a los `RETENTION_DAYS` (30) días.
