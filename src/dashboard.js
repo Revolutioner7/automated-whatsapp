@@ -13,6 +13,29 @@ const STATUS = {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const LOG = {
+  tick: 'Calendario revisado',
+  rescheduled: 'Cita movida en el calendario',
+  reminder_sent: 'Recordatorio enviado',
+  reminder_failed: 'No se pudo enviar el recordatorio',
+  delivery_failed: 'WhatsApp no pudo entregar el mensaje',
+  confirmed: 'El paciente confirmó',
+  cancelled: 'El paciente canceló',
+  confirmed_manual: 'Marcada como confirmada desde el panel',
+  cancelled_manual: 'Marcada como cancelada desde el panel',
+  unrecognized_reply: 'El paciente escribió un mensaje',
+  ack_failed: 'No se pudo enviar el mensaje de respuesta',
+  therapist_alerted: 'Aviso puesto en tu calendario',
+  therapist_alert_failed: 'No se pudo poner el aviso en tu calendario',
+  calendar_update_failed: 'No se pudo actualizar el calendario',
+  tick_failed: 'Falló la revisión del calendario',
+  whatsapp_registered: 'Número de WhatsApp registrado',
+  whatsapp_register_failed: 'No se pudo registrar el número',
+  whatsapp_subscribed: 'WhatsApp conectado',
+  whatsapp_subscribe_failed: 'No se pudo conectar WhatsApp',
+  webhook_failed: 'Error al recibir un mensaje de WhatsApp',
+};
+
 function maskPhone(p) {
   if (!p) return '—';
   return `+${p.slice(0, p.length - 9)} ${p.slice(-9, -6)} ••• ${p.slice(-3)}`;
@@ -21,8 +44,15 @@ function maskPhone(p) {
 export function renderDashboard({ appointments, config, googleConnected, lastTick, log, csrf, flash, highlightId, whatsappRegistered = false }) {
   const tz = config.timezone;
   const counts = appointments.reduce((a, x) => ((a[x.status] = (a[x.status] || 0) + 1), a), {});
+  const now = new Date();
+  const today = formatDateParts(now.toISOString(), tz).date;
+  const tomorrow = formatDateParts(new Date(now.getTime() + 86400_000).toISOString(), tz).date;
+  const dayLabel = (d) => (d === today ? `Hoy, ${d}` : d === tomorrow ? `Mañana, ${d}` : d);
+  const names = new Map(appointments.map((a) => [a.id, a.patient_name]));
+  const patients = appointments.filter((a) => a.status !== 'no_phone');
+  const others = appointments.filter((a) => a.status === 'no_phone');
   const byDay = new Map();
-  for (const a of appointments) {
+  for (const a of patients) {
     const { date } = formatDateParts(a.start_at, tz);
     if (!byDay.has(date)) byDay.set(date, []);
     byDay.get(date).push(a);
@@ -30,15 +60,21 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
   let rowIndex = 0;
   const days = [...byDay].map(([day, items]) => `
     <section class="day">
-      <h2>${esc(day)}</h2>
+      <h2>${esc(dayLabel(day))}</h2>
       <ul class="list">
         ${items.map((a) => row(a, tz, csrf, rowIndex++, a.id === highlightId, config)).join('')}
       </ul>
     </section>`).join('');
 
+  const otherList = others.length ? `
+    <details class="others">
+      <summary>Eventos sin teléfono (${others.length}) · no reciben recordatorio</summary>
+      <ul>${others.map((a) => { const p = formatDateParts(a.start_at, tz); return `<li><span>${esc(p.date)}, ${esc(p.time)}</span> ${esc(a.patient_name || 'Sin título')}</li>`; }).join('')}</ul>
+    </details>` : '';
+
   const empty = `
     <div class="empty">
-      <p>No hay citas en los próximos ${config.syncDaysAhead} días.</p>
+      <p>No hay citas con paciente en los próximos ${config.syncDaysAhead} días.</p>
       ${googleConnected
         ? `<form method="post" action="/sync"><input type="hidden" name="csrf" value="${csrf}"><button class="btn primary">Revisar el calendario ahora</button></form>`
         : `<a class="btn primary" href="/auth/google">Conectar Google Calendar</a>`}
@@ -49,11 +85,12 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recuerdiko · Confirmaciones de citas</title>
 ${HEAD_TAGS}
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ICON)}">
 <style>${CSS}</style>
 </head><body>
 <header class="top">
   <div>
-    <p class="brand">Recuerdiko</p>
+    <p class="brand"><span class="mark" aria-hidden="true">${ICON}</span>Recuerdiko</p>
     <h1>Confirmaciones de citas</h1>
     <p class="sub">${googleConnected ? 'Google Calendar conectado' : 'Google Calendar sin conectar'}
       · recordatorio ${config.reminderHoursBefore} h antes${config.dryRun ? ' · <strong class="dry">modo prueba: no se envía nada</strong>' : ''}</p>
@@ -68,26 +105,64 @@ ${flash ? `<div class="flash ${flash.type}" role="status">${esc(flash.text)}</di
   ${stat('Confirmadas', counts.confirmed, 'ok')}
   ${stat('Esperando', counts.sent, 'warn')}
   ${stat('Canceladas', counts.cancelled, 'bad')}
-  ${stat('Sin teléfono', counts.no_phone, 'muted')}
+  ${stat('Por enviar', counts.pending, 'muted')}
 </div>
 ${!whatsappRegistered && appointments.some((a) => a.status === 'failed' && /133010/.test(a.last_error || '')) ? `
 <div class="flash error" role="alert">Meta dice que el número de WhatsApp no está registrado.
   <form method="post" action="/whatsapp/register" class="register">
     <input type="hidden" name="csrf" value="${csrf}">
-    <label>Elige un PIN de 6 cifras y guárdalo <input name="pin" inputmode="numeric" pattern="\\d{6}" maxlength="6" required></label>
+    <label>Elige un PIN de 6 cifras y guárdalo<input name="pin" inputmode="numeric" pattern="\\d{6}" maxlength="6" required></label>
     <button class="btn small">Registrar número</button>
   </form>
 </div>` : ''}
-<main>${appointments.length ? days : empty}</main>
+<main>${patients.length ? days : empty}${otherList}</main>
 <details class="log">
   <summary>Actividad reciente${lastTick ? ` · última revisión ${esc(new Date(lastTick.at).toLocaleString('es-ES', { timeZone: tz }))}` : ''}</summary>
-  <ul>${log.map((l) => `<li><time>${esc(l.at)}</time> ${esc(l.kind)}${l.appointment_id ? ` #${l.appointment_id}` : ''}${l.detail ? ` · ${esc(l.detail)}` : ''}</li>`).join('') || '<li>Sin actividad todavía.</li>'}</ul>
+  <ul>${log.map((l) => `<li><time>${esc(when(l.at, tz))}</time> ${esc(LOG[l.kind] || l.kind)}${names.get(l.appointment_id) ? ` · ${esc(names.get(l.appointment_id))}` : ''}${l.detail && /fail/.test(l.kind) ? ` · <span class="err">${esc(l.detail)}</span>` : ''}</li>`).join('') || '<li>Sin actividad todavía.</li>'}</ul>
 </details>
 <p class="help">Para que una cita reciba recordatorio, pon el móvil del paciente en el título o en la descripción del evento (por ejemplo "Ana García 612 345 678").</p>
 ${config.dashboardPassword ? `<form method="post" action="/salir" class="logout"><input type="hidden" name="csrf" value="${csrf}"><button class="btn small">Cerrar sesión en este dispositivo</button></form>` : ''}
+<script>${LIVE}</script>
 ${REGISTER_SW}
 </body></html>`;
 }
+
+function when(at, tz) {
+  const d = new Date(String(at).includes('T') ? at : `${String(at).replace(' ', 'T')}Z`);
+  if (Number.isNaN(d.getTime())) return at;
+  return d.toLocaleString('es-ES', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#1f8a5b"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// Actualiza el panel solo cuando un paciente responde, sin recargar ni repetir animaciones.
+const LIVE = `(() => {
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.more[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.more[open]').forEach((d) => { d.open = false; }); });
+  const busy = () => document.hidden || document.activeElement?.matches('input,button') || document.querySelector('details[open]');
+  setInterval(async () => {
+    if (busy()) return;
+    try {
+      const r = await fetch(location.pathname, { headers: { 'x-live': '1' } });
+      if (!r.ok) return;
+      const next = new DOMParser().parseFromString(await r.text(), 'text/html');
+      for (const sel of ['main', '.stats']) {
+        const a = document.querySelector(sel), b = next.querySelector(sel);
+        if (!a || !b || a.innerHTML === b.innerHTML) continue;
+        const before = new Map([...a.querySelectorAll('.row')].map((el) => [el.id, el.querySelector('.badge')?.textContent]));
+        document.body.classList.add('live');
+        a.replaceWith(b);
+        b.querySelectorAll('.row').forEach((el) => {
+          if (before.has(el.id) && before.get(el.id) !== el.querySelector('.badge')?.textContent) {
+            el.classList.add('pulse');
+          }
+        });
+      }
+    } catch {}
+  }, 30000);
+})();`;
 
 function stat(label, n, tone) {
   return `<div class="stat ${tone}"><span class="n">${n || 0}</span><span>${label}</span></div>`;
@@ -120,8 +195,13 @@ function row(a, tz, csrf, i, highlight, config, now = new Date()) {
     <span class="badge ${s.tone}">${s.label}</span>
     <span class="row-actions">
       ${canSend ? form('send', sendLabel) : ''}
-      ${a.status !== 'confirmed' && a.phone ? form('confirm', 'Marcar confirmada') : ''}
-      ${a.status !== 'cancelled' && a.phone ? form('cancel', 'Marcar cancelada', 'danger') : ''}
+      ${a.phone ? `<details class="more">
+        <summary class="btn small ghost">Cambiar estado</summary>
+        <span class="menu">
+          ${a.status !== 'confirmed' ? form('confirm', 'Marcar confirmada') : ''}
+          ${a.status !== 'cancelled' ? form('cancel', 'Marcar cancelada', 'danger') : ''}
+        </span>
+      </details>` : ''}
     </span>
   </li>`;
 }
@@ -144,7 +224,8 @@ h2::first-letter{text-transform:uppercase}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 h2{font-size:15px;line-height:1.15;color:var(--ink-2);margin:28px 0 8px;font-weight:600}
 .top{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
-.brand{margin:0 0 6px;font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--ink-2)}
+.brand{margin:0 0 6px;font-size:14px;font-weight:600;letter-spacing:.02em;color:var(--brand-ink);display:flex;align-items:center;gap:8px}
+.mark svg{display:block;width:22px;height:22px}
 .sub{margin:0;color:var(--ink-2);font-size:14px}.dry{color:var(--warn)}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 form{display:inline;margin:0}
@@ -162,7 +243,9 @@ form{display:inline;margin:0}
 .stat{background:var(--card);border-radius:12px;padding:12px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;font-size:13px;color:var(--ink-2)}
 .stat .n{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
 .stat.ok .n{color:var(--brand)}.stat.warn .n{color:var(--warn)}.stat.bad .n{color:var(--bad)}
-.list{list-style:none;margin:0;padding:0;background:var(--card);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.list{list-style:none;margin:0;padding:0;background:var(--card);border-radius:14px;box-shadow:var(--shadow)}
+.row:first-child{border-radius:14px 14px 0 0}.row:last-child{border-radius:0 0 14px 14px}.row:only-child{border-radius:14px}
+.row{position:relative}.row:has(.more[open]){z-index:3}
 .row{display:grid;grid-template-columns:64px 1fr auto;gap:4px 16px;align-items:center;padding:12px 20px;border-top:1px solid var(--line);
   animation:in .25s var(--ease) both;animation-delay:calc(var(--i) * 50ms)}
 .row:first-child{border-top:0}
@@ -172,7 +255,15 @@ form{display:inline;margin:0}
 .badge.ok{background:var(--brand-bg);color:var(--brand-ink)}.badge.warn{background:var(--warn-bg);color:var(--warn)}
 .badge.bad{background:var(--bad-bg);color:var(--bad)}.badge.muted,.badge.neutral{background:var(--muted-bg);color:var(--muted)}
 .row-actions{grid-column:2 / -1;display:flex;gap:8px;flex-wrap:wrap}
-.row-actions form:last-child{margin-left:auto}
+.more{position:relative;margin-left:auto}
+.more summary{list-style:none;color:var(--ink-2);box-shadow:none;border-color:transparent;background:transparent}
+.more summary::-webkit-details-marker{display:none}
+.more summary::after{content:"";width:7px;height:7px;margin-left:8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .15s var(--ease)}
+.more[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.more .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:2;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--card);
+  border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow),0 12px 24px rgba(28,34,51,.08);min-width:200px;
+  transform-origin:top right;animation:popin .2s var(--ease)}
+.more .menu .btn{width:100%;box-shadow:none}
 .row.pulse{animation:in .25s var(--ease) both,glow .9s var(--ease) .1s}
 .row.pulse .badge{animation:pop .32s var(--ease) .1s}
 .row.past{opacity:.6}
@@ -180,9 +271,20 @@ form{display:inline;margin:0}
 .empty p{margin:0 0 16px;color:var(--ink-2)}
 .log{margin-top:32px;color:var(--ink-2);font-size:13px}.log summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .log ul{padding-left:18px}.log time{font-variant-numeric:tabular-nums}
+.others{margin-top:28px;color:var(--ink-2);font-size:14px}.others summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.others ul{margin:0;padding:12px 20px;list-style:none;background:var(--card);border-radius:14px;box-shadow:var(--shadow)}
+.others li{padding:6px 0}.others li span{font-variant-numeric:tabular-nums;color:var(--ink);margin-right:8px}
+.log .err{color:var(--bad)}
+.register{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}
+.register label{display:flex;flex-direction:column;gap:4px;font-size:14px}
+input{font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);transition:border-color .15s var(--ease)}
+input:focus{outline:2px solid var(--brand);outline-offset:1px}
+input:user-invalid{border-color:var(--bad);animation:shake .38s var(--ease)}
+.live .row{animation:none}.live .row.pulse{animation:glow .9s var(--ease)}
 .help{color:var(--ink-2);font-size:14px;margin-top:24px}
 .logout{display:block;margin-top:16px}
 @media (max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:52px 1fr}.badge{grid-column:2;justify-self:start}}
+@keyframes popin{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
 @keyframes pop{0%,100%{transform:none}50%{transform:scale(1.045)}}
