@@ -46,11 +46,12 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
   return `<!doctype html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Citas · Confirmaciones por WhatsApp</title>
+<title>Recordatiko · Confirmaciones de citas</title>
 <style>${CSS}</style>
 </head><body>
 <header class="top">
   <div>
+    <p class="brand">Recordatiko</p>
     <h1>Confirmaciones de citas</h1>
     <p class="sub">${googleConnected ? 'Google Calendar conectado' : 'Google Calendar sin conectar'}
       · recordatorio ${config.reminderHoursBefore} h antes${config.dryRun ? ' · <strong class="dry">modo prueba: no se envía nada</strong>' : ''}</p>
@@ -139,6 +140,7 @@ h2::first-letter{text-transform:uppercase}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 h2{font-size:15px;line-height:1.15;color:var(--ink-2);margin:28px 0 8px;font-weight:600}
 .top{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.brand{margin:0 0 6px;font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--ink-2)}
 .sub{margin:0;color:var(--ink-2);font-size:14px}.dry{color:var(--warn)}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 form{display:inline;margin:0}

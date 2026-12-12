@@ -1,6 +1,6 @@
-# Citas por WhatsApp (MVP)
+# Recordatiko
 
-Recordatorios automáticos de citas por WhatsApp con botones **Confirmo / Cancelo**, sincronizados con Google Calendar. Pensado para una terapeuta (piloto) y para cumplir el RGPD desde el principio.
+Recordatiko (MVP) envía recordatorios automáticos de citas por WhatsApp con botones **Confirmo / Cancelo**, sincronizados con Google Calendar. Pensado para una terapeuta (piloto) y para cumplir el RGPD desde el principio.
 
 ## Cómo funciona
 
@@ -60,8 +60,8 @@ npm test            # 12 pruebas del flujo completo
 Alternativa con Docker en cualquier servidor de la UE con disco persistente:
 
 ```bash
-docker build -t citas-whatsapp .
-docker run -d -p 3000:3000 -v citas-data:/data --env-file .env citas-whatsapp
+docker build -t recordatiko .
+docker run -d -p 3000:3000 -v citas-data:/data --env-file .env recordatiko
 ```
 
 Copia `.env.example` a `.env` y rellénalo. Deja `DRY_RUN=true` hasta comprobar que todo se ve bien, luego cámbialo a `false`.
