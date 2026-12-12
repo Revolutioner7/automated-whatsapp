@@ -15,6 +15,12 @@ startServer({ config, store, calendar, service });
 console.log(`Servidor en ${config.baseUrl} (puerto ${config.port})${config.dryRun ? ' · DRY_RUN activo' : ''}`);
 if (!config.dashboardPassword) console.warn('⚠️  DASHBOARD_PASSWORD vacío: el panel está abierto. Ponlo antes de desplegar.');
 
+if (!config.dryRun && config.whatsapp.wabaId) {
+  whatsapp.subscribeApp()
+    .then(() => { store.log(null, 'whatsapp_subscribed'); console.log('App suscrita a la cuenta de WhatsApp Business'); })
+    .catch((err) => { store.log(null, 'whatsapp_subscribe_failed', err.message); console.error(err.message); });
+}
+
 const run = () => service.tick().then((r) => console.log('tick', JSON.stringify(r)));
 run();
 setInterval(run, config.syncIntervalMinutes * 60_000);

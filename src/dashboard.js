@@ -17,7 +17,7 @@ function maskPhone(p) {
   return `+${p.slice(0, p.length - 9)} ${p.slice(-9, -6)} ••• ${p.slice(-3)}`;
 }
 
-export function renderDashboard({ appointments, config, googleConnected, lastTick, log, csrf, flash, highlightId }) {
+export function renderDashboard({ appointments, config, googleConnected, lastTick, log, csrf, flash, highlightId, whatsappRegistered = false }) {
   const tz = config.timezone;
   const counts = appointments.reduce((a, x) => ((a[x.status] = (a[x.status] || 0) + 1), a), {});
   const byDay = new Map();
@@ -67,7 +67,7 @@ ${flash ? `<div class="flash ${flash.type}" role="status">${esc(flash.text)}</di
   ${stat('Canceladas', counts.cancelled, 'bad')}
   ${stat('Sin teléfono', counts.no_phone, 'muted')}
 </div>
-${appointments.some((a) => a.status === 'failed' && /133010/.test(a.last_error || '')) ? `
+${!whatsappRegistered && appointments.some((a) => a.status === 'failed' && /133010/.test(a.last_error || '')) ? `
 <div class="flash error" role="alert">Meta dice que el número de WhatsApp no está registrado.
   <form method="post" action="/whatsapp/register" class="register">
     <input type="hidden" name="csrf" value="${csrf}">

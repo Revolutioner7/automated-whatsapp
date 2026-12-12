@@ -30,7 +30,7 @@ npm test            # 12 pruebas del flujo completo
 2. Añade un número de teléfono que **no** esté usando la app normal de WhatsApp (puede ser un número nuevo o fijo).
 3. Verifica el negocio (lleva unos días) para pasar del límite inicial de envíos.
 4. Crea un **usuario del sistema** con permisos `whatsapp_business_messaging` y `whatsapp_business_management` y genera un token permanente → `WHATSAPP_TOKEN`.
-5. Copia el *Phone number ID* → `WHATSAPP_PHONE_NUMBER_ID` y el *App secret* (Configuración → Básica) → `WHATSAPP_APP_SECRET`.
+5. Copia el *Phone number ID* → `WHATSAPP_PHONE_NUMBER_ID`, el *WhatsApp Business Account ID* → `WHATSAPP_WABA_ID` (al arrancar, la app se suscribe a esa cuenta para recibir los botones) y el *App secret* (Configuración → Básica) → `WHATSAPP_APP_SECRET`.
 6. Crea la plantilla en WhatsApp Manager:
    - Nombre: `recordatorio_cita` · Categoría: **Utilidad** · Idioma: Español (`es`)
    - Cuerpo: `Hola {{1}}, te recordamos tu cita del {{2}} a las {{3}}. ¿Nos confirmas si vienes?`
