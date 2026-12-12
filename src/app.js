@@ -2,6 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { renderDashboard } from './dashboard.js';
 import { verifySignature } from './whatsapp.js';
+import { renderPrivacy } from './privacy.js';
 
 // Servidor HTTP sin dependencias. createApp devuelve el handler para poder probarlo.
 export function createApp({ config, store, calendar, service }) {
@@ -39,6 +40,7 @@ export function createApp({ config, store, calendar, service }) {
     const p = url.pathname;
     try {
       if (p === '/healthz') return send(res, 200, 'ok');
+      if (p === '/privacidad') return send(res, 200, renderPrivacy(config), { 'Content-Type': 'text/html; charset=utf-8' });
 
       // --- Webhook de WhatsApp (Meta) ---
       if (p === '/webhooks/whatsapp' && req.method === 'GET') {
