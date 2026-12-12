@@ -28,6 +28,7 @@ export function loadConfig(overrides = {}) {
     whatsapp: {
       token: e.WHATSAPP_TOKEN || '',
       phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID || '',
+      wabaId: e.WHATSAPP_WABA_ID || '',
       appSecret: e.WHATSAPP_APP_SECRET || '',
       verifyToken: e.WHATSAPP_VERIFY_TOKEN || '',
       templateName: e.WHATSAPP_TEMPLATE_NAME || 'recordatorio_cita',

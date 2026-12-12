@@ -74,6 +74,7 @@ export function createApp({ config, store, calendar, service, whatsapp = service
           lastTick: store.getSetting('last_tick'),
           log: store.recentLog(20),
           csrf: csrfToken,
+          whatsappRegistered: !!store.getSetting('whatsapp_registered'),
           flash: flashKey ? { type: url.searchParams.get('error') ? 'error' : 'ok', text: FLASH[flashKey] || flashKey } : null,
           highlightId: Number(url.searchParams.get('id')) || null,
         });
@@ -105,6 +106,7 @@ export function createApp({ config, store, calendar, service, whatsapp = service
           try {
             await whatsapp.register(pin);
             store.log(null, 'whatsapp_registered');
+            store.setSetting('whatsapp_registered', true);
             return redirect(res, '/?ok=registered');
           } catch (err) {
             store.log(null, 'whatsapp_register_failed', err.message);

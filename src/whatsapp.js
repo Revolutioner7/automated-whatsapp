@@ -52,6 +52,20 @@ export class WhatsApp {
     return true;
   }
 
+  // Suscribe esta app a la cuenta de WhatsApp Business (WABA). Sin esto Meta no envía
+  // al webhook los mensajes reales (pulsaciones de Confirmo/Cancelo), solo las pruebas del panel.
+  async subscribeApp() {
+    if (!this.cfg.wabaId || !this.cfg.token) return false;
+    const url = `https://graph.facebook.com/${this.cfg.graphVersion}/${this.cfg.wabaId}/subscribed_apps`;
+    const res = await this.fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${this.cfg.token}` } });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = json.error || {};
+      throw new Error(`WhatsApp ${res.status} (${err.code ?? '?'}): ${err.error_user_msg || err.message || 'error'}`);
+    }
+    return true;
+  }
+
   async #send(body) {
     if (this.dryRun) {
       console.log('[DRY_RUN] WhatsApp →', JSON.stringify(body));
