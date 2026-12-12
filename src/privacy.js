@@ -6,10 +6,10 @@ export function renderPrivacy(config) {
   const owner = esc(config.privacy.owner || 'el titular del servicio');
   const email = config.privacy.email ? `<a href="mailto:${esc(config.privacy.email)}">${esc(config.privacy.email)}</a>` : 'el correo de contacto del titular';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Política de privacidad · Recordatiko</title>
+<title>Política de privacidad · Recuerdiko</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#1f2328}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}</style></head><body>
 <h1>Política de privacidad</h1>
-<p>Recordatiko envía recordatorios de citas por WhatsApp y recoge si el paciente confirma o cancela. Esta política explica qué datos se tratan y cómo.</p>
+<p>Recuerdiko envía recordatorios de citas por WhatsApp y recoge si el paciente confirma o cancela. Esta política explica qué datos se tratan y cómo.</p>
 <h2>Responsable y encargado</h2>
 <p>El profesional que usa el servicio es el responsable de los datos de sus pacientes. ${owner} presta el servicio como encargado del tratamiento. Contacto: ${email}.</p>
 <h2>Datos que tratamos</h2>

@@ -46,12 +46,12 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
   return `<!doctype html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Recordatiko · Confirmaciones de citas</title>
+<title>Recuerdiko · Confirmaciones de citas</title>
 <style>${CSS}</style>
 </head><body>
 <header class="top">
   <div>
-    <p class="brand">Recordatiko</p>
+    <p class="brand">Recuerdiko</p>
     <h1>Confirmaciones de citas</h1>
     <p class="sub">${googleConnected ? 'Google Calendar conectado' : 'Google Calendar sin conectar'}
       · recordatorio ${config.reminderHoursBefore} h antes${config.dryRun ? ' · <strong class="dry">modo prueba: no se envía nada</strong>' : ''}</p>
