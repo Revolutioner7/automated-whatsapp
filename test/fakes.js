@@ -21,6 +21,7 @@ export class FakeWhatsApp {
     return { id };
   }
   async sendText(to, text) { this.sent.push({ kind: 'text', to, text }); return { id: 'wamid.text' }; }
+  async register(pin) { this.registeredPin = pin; return true; }
 }
 
 export function event(id, summary, startIso, description = '') {

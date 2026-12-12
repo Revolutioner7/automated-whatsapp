@@ -69,3 +69,18 @@ test('política de privacidad pública', async (t) => {
   assert.equal(res.status, 200);
   assert.match(await res.text(), /Política de privacidad/);
 });
+
+test('registro del número cuando Meta da 133010', async (t) => {
+  const app = await boot();
+  t.after(() => app.server.close());
+  app.whatsapp.fail = 'WhatsApp 400 (133010): Account not registered';
+  await app.service.tick();
+  const page = await (await fetch(`${app.base}/`, { headers: auth })).text();
+  assert.match(page, /no está registrado/);
+  const csrf = page.match(/name="csrf" value="([^"]+)"/)[1];
+  const bad = await fetch(`${app.base}/whatsapp/register`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `csrf=${csrf}&pin=12`, redirect: 'manual' });
+  assert.match(bad.headers.get('location'), /bad_pin/);
+  const ok = await fetch(`${app.base}/whatsapp/register`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `csrf=${csrf}&pin=123456`, redirect: 'manual' });
+  assert.match(ok.headers.get('location'), /registered/);
+  assert.equal(app.whatsapp.registeredPin, '123456');
+});

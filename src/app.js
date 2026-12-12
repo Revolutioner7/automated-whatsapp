@@ -5,7 +5,7 @@ import { verifySignature } from './whatsapp.js';
 import { renderPrivacy } from './privacy.js';
 
 // Servidor HTTP sin dependencias. createApp devuelve el handler para poder probarlo.
-export function createApp({ config, store, calendar, service }) {
+export function createApp({ config, store, calendar, service, whatsapp = service.whatsapp }) {
   const csrfToken = crypto.createHmac('sha256', config.dashboardPassword || 'dev').update('csrf').digest('hex').slice(0, 32);
 
   function authorized(req) {
@@ -99,6 +99,18 @@ export function createApp({ config, store, calendar, service }) {
         const form = new URLSearchParams((await readBody(req, 10_000)).toString());
         if (form.get('csrf') !== csrfToken) return send(res, 403, 'CSRF');
 
+        if (p === '/whatsapp/register') {
+          const pin = (form.get('pin') || '').trim();
+          if (!/^\d{6}$/.test(pin)) return redirect(res, '/?error=bad_pin');
+          try {
+            await whatsapp.register(pin);
+            store.log(null, 'whatsapp_registered');
+            return redirect(res, '/?ok=registered');
+          } catch (err) {
+            store.log(null, 'whatsapp_register_failed', err.message);
+            return redirect(res, `/?error=${encodeURIComponent(err.message)}`);
+          }
+        }
         if (p === '/sync') {
           const r = await service.tick();
           return redirect(res, r.error ? `/?error=${encodeURIComponent(r.error)}` : '/?ok=synced');
@@ -133,6 +145,8 @@ const FLASH = {
   send_failed: 'No se pudo enviar el recordatorio. Mira el error en la cita.',
   confirmed: 'Cita marcada como confirmada.',
   cancelled: 'Cita marcada como cancelada.',
+  registered: 'Número registrado en WhatsApp. Ya puedes reenviar el recordatorio.',
+  bad_pin: 'El PIN debe tener 6 cifras.',
 };
 
 export function startServer(deps) {

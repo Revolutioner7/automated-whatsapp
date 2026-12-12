@@ -35,6 +35,23 @@ export class WhatsApp {
     return this.#send({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } });
   }
 
+  // Registra el número en Cloud API (lo pide Meta si da el error 133010 "Account not registered").
+  // El PIN de 6 dígitos queda como verificación en dos pasos del número.
+  async register(pin) {
+    const url = `https://graph.facebook.com/${this.cfg.graphVersion}/${this.cfg.phoneNumberId}/register`;
+    const res = await this.fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.cfg.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = json.error || {};
+      throw new Error(`WhatsApp ${res.status} (${err.code ?? '?'}): ${err.error_user_msg || err.message || 'error'}`);
+    }
+    return true;
+  }
+
   async #send(body) {
     if (this.dryRun) {
       console.log('[DRY_RUN] WhatsApp →', JSON.stringify(body));
