@@ -1,5 +1,5 @@
 {
-  "name": "recordatiko",
+  "name": "recuerdiko",
   "version": "0.1.0",
   "private": true,
   "description": "Recordatorios y confirmación de citas por WhatsApp (API oficial de Meta) sincronizados con Google Calendar.",
