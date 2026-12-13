@@ -82,12 +82,12 @@ export function renderDashboard({ appointments, config, googleConnected, lastTic
 
   return `<!doctype html>
 <html lang="es"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Recuerdiko · Confirmaciones de citas</title>
 ${HEAD_TAGS}
-<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ICON)}">
 <style>${CSS}</style>
 </head><body>
+<div class="ptr" aria-hidden="true"><span></span></div>
 <header class="top">
   <div>
     <p class="brand"><span class="mark" aria-hidden="true">${ICON}</span>Recuerdiko</p>
@@ -97,7 +97,7 @@ ${HEAD_TAGS}
   </div>
   <div class="actions">
     ${googleConnected ? '' : '<a class="btn primary" href="/auth/google">Conectar Google Calendar</a>'}
-    <form method="post" action="/sync"><input type="hidden" name="csrf" value="${csrf}"><button class="btn">Revisar el calendario ahora</button></form>
+    <form method="post" action="/sync"><input type="hidden" name="csrf" value="${csrf}"><button class="btn" data-busy="Revisando el calendario…">Revisar el calendario ahora</button></form>
   </div>
 </header>
 ${flash ? `<div class="flash ${flash.type}" role="status">${esc(flash.text)}</div>` : ''}
@@ -137,31 +137,70 @@ const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect 
 
 // Actualiza el panel solo cuando un paciente responde, sin recargar ni repetir animaciones.
 const LIVE = `(() => {
-  document.addEventListener('click', (e) => {
-    document.querySelectorAll('details.more[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+  const menus = () => document.querySelectorAll('details.more[open]');
+  document.addEventListener('click', (e) => { menus().forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menus().forEach((d) => { d.open = false; }); });
+  // Con el menú abierto, el resto se atenúa para que destaque (staging).
+  document.addEventListener('toggle', () => document.body.classList.toggle('staged', menus().length > 0), true);
+
+  // Al pulsar un botón que va al servidor, se ve al momento que está trabajando.
+  document.addEventListener('submit', (e) => {
+    const b = e.target.querySelector('button');
+    if (!b || b.disabled) return;
+    b.dataset.label = b.textContent; b.textContent = b.dataset.busy || 'Un momento…';
+    b.classList.add('busy'); b.setAttribute('aria-busy', 'true');
+    setTimeout(() => { b.disabled = true; });
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.more[open]').forEach((d) => { d.open = false; }); });
+
+  async function refresh() {
+    const r = await fetch(location.pathname, { headers: { 'x-live': '1' } });
+    if (!r.ok) return false;
+    const next = new DOMParser().parseFromString(await r.text(), 'text/html');
+    let changed = false;
+    for (const sel of ['main', '.stats']) {
+      const a = document.querySelector(sel), b = next.querySelector(sel);
+      if (!a || !b || a.innerHTML === b.innerHTML) continue;
+      changed = true;
+      const before = new Map([...a.querySelectorAll('.row')].map((el) => [el.id, el.querySelector('.badge')?.textContent]));
+      document.body.classList.add('live');
+      a.replaceWith(b);
+      b.querySelectorAll('.row').forEach((el) => {
+        if (before.has(el.id) && before.get(el.id) !== el.querySelector('.badge')?.textContent) el.classList.add('pulse');
+      });
+    }
+    return changed;
+  }
   const busy = () => document.hidden || document.activeElement?.matches('input,button') || document.querySelector('details[open]');
-  setInterval(async () => {
-    if (busy()) return;
-    try {
-      const r = await fetch(location.pathname, { headers: { 'x-live': '1' } });
-      if (!r.ok) return;
-      const next = new DOMParser().parseFromString(await r.text(), 'text/html');
-      for (const sel of ['main', '.stats']) {
-        const a = document.querySelector(sel), b = next.querySelector(sel);
-        if (!a || !b || a.innerHTML === b.innerHTML) continue;
-        const before = new Map([...a.querySelectorAll('.row')].map((el) => [el.id, el.querySelector('.badge')?.textContent]));
-        document.body.classList.add('live');
-        a.replaceWith(b);
-        b.querySelectorAll('.row').forEach((el) => {
-          if (before.has(el.id) && before.get(el.id) !== el.querySelector('.badge')?.textContent) {
-            el.classList.add('pulse');
-          }
-        });
-      }
-    } catch {}
-  }, 30000);
+  setInterval(() => { if (!busy()) refresh().catch(() => {}); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh().catch(() => {}); });
+
+  // Tirar hacia abajo para actualizar, con resistencia tipo goma (ley de Jakob).
+  const ptr = document.querySelector('.ptr');
+  let y0 = null, pull = 0;
+  const rubber = (x) => 80 * (1 - 1 / (x / 160 + 1));
+  addEventListener('touchstart', (e) => { y0 = scrollY <= 0 && !menus().length ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const d = e.touches[0].clientY - y0;
+    if (d <= 0) { pull = 0; ptr.style.transform = ''; return; }
+    pull = rubber(d);
+    ptr.style.transition = 'none';
+    ptr.style.transform = 'translateY(' + (pull * 1.2) + 'px)';
+    ptr.classList.toggle('armed', pull > 48);
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    if (y0 === null) return;
+    y0 = null;
+    ptr.style.transition = '';
+    if (pull > 48) {
+      ptr.classList.add('spin'); ptr.style.transform = 'translateY(60px)';
+      const t = Date.now();
+      try { await refresh(); } catch {}
+      await new Promise((r) => setTimeout(r, Math.max(0, 400 - (Date.now() - t))));
+      ptr.classList.remove('spin');
+    }
+    pull = 0; ptr.classList.remove('armed'); ptr.style.transform = '';
+  });
 })();`;
 
 function stat(label, n, tone) {
@@ -186,8 +225,9 @@ function row(a, tz, csrf, i, highlight, config, now = new Date()) {
   const s = STATUS[a.status] || { label: a.status, tone: 'neutral' };
   const canSend = a.phone && ['pending', 'failed', 'sent'].includes(a.status);
   const sendLabel = a.status === 'pending' ? 'Enviar recordatorio ya' : 'Reenviar recordatorio';
+  const busy = { send: 'Enviando…', confirm: 'Guardando…', cancel: 'Guardando…' };
   const form = (action, label, cls = '') => `<form method="post" action="/appointments/${a.id}/${action}">
-      <input type="hidden" name="csrf" value="${csrf}"><button class="btn small ${cls}">${label}</button></form>`;
+      <input type="hidden" name="csrf" value="${csrf}"><button class="btn small ${cls}" data-busy="${busy[action]}">${label}</button></form>`;
   return `<li class="row${highlight ? ' pulse' : ''}${past ? ' past' : ''}" style="--i:${Math.min(i, 8)}" id="a${a.id}">
     <span class="time">${esc(time)}</span>
     <span class="who"><strong>${esc(a.patient_name || 'Sin nombre')}</strong><small>${esc(maskPhone(a.phone))}${step ? ` · ${esc(step)}` : ''}</small>
@@ -198,6 +238,7 @@ function row(a, tz, csrf, i, highlight, config, now = new Date()) {
       ${a.phone ? `<details class="more">
         <summary class="btn small ghost">Cambiar estado</summary>
         <span class="menu">
+          <span class="menu-title">${esc(a.patient_name || 'Sin nombre')} · ${esc(time)}</span>
           ${a.status !== 'confirmed' ? form('confirm', 'Marcar confirmada') : ''}
           ${a.status !== 'cancelled' ? form('cancel', 'Marcar cancelada', 'danger') : ''}
         </span>
@@ -219,7 +260,7 @@ const CSS = `
   --brand:#4fb386; --brand-ink:#bfe8d3; --brand-bg:#1c3328; --warn:#e0b85c; --warn-bg:#352c17;
   --bad:#e38178; --bad-bg:#3a201e; --muted:#8c94a8; --muted-bg:#232837;}}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:960px;padding:24px 20px 64px;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+body{margin:0 auto;max-width:960px;padding:calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 h2::first-letter{text-transform:uppercase}
 h1{font-size:28px;line-height:1.1;margin:0 0 4px}
 h2{font-size:15px;line-height:1.15;color:var(--ink-2);margin:28px 0 8px;font-weight:600}
@@ -264,6 +305,7 @@ form{display:inline;margin:0}
   border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow),0 12px 24px rgba(28,34,51,.08);min-width:200px;
   transform-origin:top right;animation:popin .2s var(--ease)}
 .more .menu .btn{width:100%;box-shadow:none}
+.menu-title{display:none}
 .row.pulse{animation:in .25s var(--ease) both,glow .9s var(--ease) .1s}
 .row.pulse .badge{animation:pop .32s var(--ease) .1s}
 .row.past{opacity:.6}
@@ -282,8 +324,30 @@ input:focus{outline:2px solid var(--brand);outline-offset:1px}
 input:user-invalid{border-color:var(--bad);animation:shake .38s var(--ease)}
 .live .row{animation:none}.live .row.pulse{animation:glow .9s var(--ease)}
 .help{color:var(--ink-2);font-size:14px;margin-top:24px}
+.btn.busy{color:var(--ink-2);cursor:progress}.btn.primary.busy{color:#fff;opacity:.85}
+.btn.busy::before{content:"";width:14px;height:14px;margin-right:8px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
+.row,.stats,header,.others,.log,.help{transition:opacity .2s var(--ease),filter .2s var(--ease)}
+.staged .row:not(:has(.more[open])),.staged .stats,.staged header,.staged h2,.staged .others,.staged .log,.staged .help{opacity:.45;filter:blur(1px)}
+.ptr{position:fixed;left:50%;top:calc(-48px + env(safe-area-inset-top));z-index:5;width:36px;height:36px;margin-left:-18px;border-radius:50%;
+  background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;transition:transform .25s var(--ease)}
+.ptr span{width:16px;height:16px;border-radius:50%;border:2px solid var(--muted);border-right-color:transparent;transition:border-color .15s var(--ease),transform .15s var(--ease)}
+.ptr.armed span{border-color:var(--brand);border-right-color:transparent;transform:rotate(180deg)}
+.ptr.spin span{border-color:var(--brand);border-right-color:transparent;animation:spin .7s linear infinite}
+@media (max-width:600px){
+  .more{position:static}
+  .row:has(.more[open]){animation:none;transform:none}
+  .more .menu{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;min-width:0;padding:12px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius:18px 18px 0 0;border-width:1px 0 0;gap:8px;animation:sheet .25s var(--ease)}
+  .more .menu .btn{min-height:52px;font-size:16px;justify-content:center}
+  .menu-title{display:block;text-align:center;font-size:14px;font-weight:600;color:var(--ink-2);padding:4px 0 6px}
+  .more[open] > summary::before{content:"";position:fixed;inset:0;z-index:19;background:rgba(18,21,29,.32);animation:fade .2s var(--ease)}
+  .staged .row:not(:has(.more[open])),.staged .stats,.staged header,.staged h2,.staged .others,.staged .log,.staged .help{filter:none;opacity:1}
+}
 .logout{display:block;margin-top:16px}
 @media (max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:52px 1fr}.badge{grid-column:2;justify-self:start}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes sheet{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fade{from{opacity:0}}
 @keyframes popin{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
 @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
